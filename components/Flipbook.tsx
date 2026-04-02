@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import styles from "./Flipbook.module.css";
 
 type Page = {
@@ -39,7 +39,7 @@ const pages: Page[] = [
     id: "page-3",
     content: (
       <div className="bg-blue-100 p-3 sm:p-4 md:p-6 rounded">
-        Custom styled page with background
+        Custom styled page
       </div>
     )
   },
@@ -50,80 +50,113 @@ const pages: Page[] = [
 ];
 
 export default function Flipbook(): JSX.Element {
-  const [currentPage, setCurrentPage] = useState<number>(0);
+  const [currentPage, setCurrentPage] = useState(0);
+  const touchStartX = useRef<number | null>(null);
 
   const isResponsivePage = (id: string) =>
     id !== "cover" && id !== "back-cover";
 
-  const nextPage = (): void => {
-    setCurrentPage((prev) =>
-      prev < pages.length - 1 ? prev + 1 : prev
+  const nextPage = () => {
+    setCurrentPage((p) =>
+      Math.min(p + 1, pages.length - 1)
     );
   };
 
-  const prevPage = (): void => {
-    setCurrentPage((prev) => (prev > 0 ? prev - 1 : prev));
+  const prevPage = () => {
+    setCurrentPage((p) => Math.max(p - 1, 0));
   };
 
-  const goToPage = (index: number): void => {
-    setCurrentPage(index);
+  // 👉 Swipe support (mobile)
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
   };
 
-  const goToPageById = (id: string): void => {
-    const index = pages.findIndex((p) => p.id === id);
-    if (index !== -1) setCurrentPage(index);
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null) return;
+
+    const deltaX = e.changedTouches[0].clientX - touchStartX.current;
+
+    if (deltaX > 50) prevPage(); // swipe right
+    if (deltaX < -50) nextPage(); // swipe left
+
+    touchStartX.current = null;
   };
 
   return (
     <div className={styles.wrapper}>
       {/* Book */}
       <div
-        className={`${styles.book} w-full max-w-4xl mx-auto px-2 sm:px-4 md:px-0 space-y-4 sm:space-y-6`}
+        className={`${styles.book} w-full max-w-5xl mx-auto px-2 sm:px-4`}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
       >
-        {pages.map((page, index) => (
-          <div
-            key={page.id}
-            className={`${styles.page} ${
-              index < currentPage ? styles.flipped : ""
-            }`}
-            style={{ zIndex: pages.length - index }}
-          >
+        {/* Desktop: two-page spread */}
+        <div className="hidden md:grid grid-cols-2 gap-4">
+          {[0, 1].map((offset) => {
+            const index = currentPage + offset;
+            const page = pages[index];
+
+            if (!page) return null;
+
+            return (
+              <div
+                key={page.id}
+                className="aspect-[3/4] w-full relative"
+              >
+                <div
+                  className={`w-full h-full border rounded shadow bg-white ${
+                    isResponsivePage(page.id)
+                      ? "p-6 text-base"
+                      : ""
+                  }`}
+                >
+                  {page.content}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Mobile: single page */}
+        <div className="md:hidden">
+          <div className="aspect-[3/4] w-full relative">
             <div
-              className={`${styles.front} ${
-                isResponsivePage(page.id)
-                  ? "p-4 sm:p-6 md:p-8 text-sm sm:text-base md:text-lg"
+              className={`w-full h-full border rounded shadow bg-white ${
+                isResponsivePage(pages[currentPage].id)
+                  ? "p-4 text-sm"
                   : ""
               }`}
             >
-              {page.content}
+              {pages[currentPage].content}
             </div>
-            <div className={styles.back}>Back {index}</div>
           </div>
-        ))}
+        </div>
       </div>
 
       {/* Controls */}
-      <div
-        className={`${styles.controls} flex justify-center gap-2 sm:gap-4 mt-4`}
-      >
-        <button className="px-3 py-1 border rounded" onClick={prevPage}>
+      <div className="flex justify-center gap-4 mt-4">
+        <button
+          className="px-3 py-1 border rounded"
+          onClick={prevPage}
+        >
           Previous
         </button>
-        <button className="px-3 py-1 border rounded" onClick={nextPage}>
+        <button
+          className="px-3 py-1 border rounded"
+          onClick={nextPage}
+        >
           Next
         </button>
       </div>
 
-      {/* Bottom Navigation */}
-      <div
-        className={`${styles.nav} flex justify-center flex-wrap gap-2 mt-4`}
-      >
-        {pages.map((page, index) => (
+      {/* Navigation */}
+      <div className="flex justify-center flex-wrap gap-2 mt-4">
+        {pages.map((_, index) => (
           <button
-            key={page.id}
-            onClick={() => goToPage(index)}
-            className={`${styles.navItem} px-2 py-1 border rounded ${
-              currentPage === index ? styles.active : ""
+            key={index}
+            onClick={() => setCurrentPage(index)}
+            className={`px-2 py-1 border rounded ${
+              currentPage === index ? "bg-black text-white" : ""
             }`}
           >
             {index + 1}
